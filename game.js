@@ -15,7 +15,9 @@ const RULES = {
     maxPower: 20,
     meterSpeed: 0.015,        // per tick
     angleMin: 30, angleMax: 60, angleSpeed: 2,
-    shotTicks: 4 * 60,        // 4-second shot timer
+    maxShotTicks: 10 * 60,    // hidden safety limit; shots normally end when the ball settles
+    restSpeed: 0.3,           // a rolling ball slower than this has stopped
+    minScoringBounce: 5.7,    // upward speed for the ball centre to rise back over a cup rim (32 px)
     resetTicks: 60,           // 1 second pause before the next shot
     cupW: 30, cupH: 40, rimH: 5,
     cupXs: [600, 650, 700],
@@ -79,7 +81,7 @@ const S = {
     angle: 45, angleDir: 1,
     power: 0, powerDir: 1,
     ball: { x: RULES.ballStart.x, y: RULES.ballStart.y, vx: 0, vy: 0 },
-    trail: [], flightTicks: 0, resultTicks: 0, message: '', good: false,
+    trail: [], flightTicks: 0, rolling: false, resultTicks: 0, message: '', good: false,
     sinking: null, drops: [], banner: null
 };
 
@@ -108,6 +110,7 @@ function resetBall() {
     S.trail = [];
     S.power = 0; S.powerDir = 1;
     S.flightTicks = 0;
+    S.rolling = false;
     S.message = '';
     S.phase = 'aim';
 }
@@ -185,6 +188,9 @@ function tickFlight() {
             b.vy = -b.vy * RULES.bounceDecay;
             b.vx *= RULES.friction;
             if (impact > 1.5) tone(1500, 0.06, Math.min(0.35, impact * 0.03));
+            if (Math.abs(b.vy) < 1) { b.vy = 0; S.rolling = true; }
+            // Too low to clear a rim again: the shot is over, go to the next ball.
+            if (-b.vy < RULES.minScoringBounce) return endShot('Missed!', false);
         }
 
         for (let c = 0; c < 3; c++) {
@@ -196,10 +202,33 @@ function tickFlight() {
         // Out of bounds: sides and bottom only. A high lob can come back down.
         if (b.x > W + R || b.x < -R || b.y > H + R) return endShot('Out of bounds!', false);
     }
-    b.vy += RULES.gravity;
+    if (S.rolling) {
+        // Rolling along the table: no more bounces, friction slows it down.
+        b.vx *= 0.985;
+        if (Math.abs(b.vx) < RULES.restSpeed) return endShot('Missed!', false);
+    } else {
+        b.vy += RULES.gravity;
+    }
     S.trail.push({ x: b.x, y: b.y });
     if (S.trail.length > 12) S.trail.shift();
-    if (++S.flightTicks >= RULES.shotTicks) endShot("Time's up!", false);
+    if (++S.flightTicks >= RULES.maxShotTicks) endShot('Missed!', false);
+}
+
+// After a miss the ball keeps bouncing and rolling while the next ball gets ready.
+function settleBall() {
+    const b = S.ball, R = RULES.ballR;
+    if (b.y > H + 40 || b.x < -40 || b.x > W + 40) return;
+    b.x += b.vx; b.y += b.vy;
+    const onTable = b.x > -R && b.x < W + R;
+    if (onTable && b.y > RULES.tableY - R) {
+        b.y = RULES.tableY - R;
+        b.vy = Math.abs(b.vy) < 1 ? 0 : -b.vy * RULES.bounceDecay;
+        b.vx *= b.vy === 0 ? 0.97 : RULES.friction;
+    } else {
+        b.vy += RULES.gravity;
+    }
+    S.trail.push({ x: b.x, y: b.y });
+    if (S.trail.length > 12) S.trail.shift();
 }
 
 function hitCup(cup, index, prevY) {
@@ -256,6 +285,7 @@ function tick() {
     } else if (S.phase === 'flight') {
         tickFlight();
     } else if (S.phase === 'result') {
+        if (!S.good) settleBall();
         if (--S.resultTicks <= 0) nextShot();
     }
     if (S.sinking && ++S.sinking.ticks > 50) S.sinking = null;
@@ -421,11 +451,6 @@ function draw() {
     ctx.fillText(String(p.score), 24, 146);
     ctx.fillStyle = 'rgba(243,239,230,0.75)'; ctx.font = font(16, 'text');
     ctx.fillText(`${cupsLeft(p)} ${cupsLeft(p) === 1 ? 'cup' : 'cups'} left, ${p.throws} ${p.throws === 1 ? 'shot' : 'shots'}`, 24, 168);
-    if (S.phase === 'flight') {
-        const left = Math.max(0, Math.ceil((RULES.shotTicks - S.flightTicks) / 60));
-        ctx.fillStyle = C.bulb; ctx.font = font(20, 'text');
-        ctx.fillText(`Time: ${left}s`, 24, 196);
-    }
 
     // 2-player: whose turn, and shots left in the turn.
     if (S.mode === 'duo') {
