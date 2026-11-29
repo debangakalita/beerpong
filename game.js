@@ -23,7 +23,12 @@ const RULES = {
     subSteps: 4               // collision checks per tick, so fast balls can't skip a cup
 };
 const THROWS_PER_TURN = 2;
-const C = { night: '#0f1f26', deep: '#081217', bulb: '#ffc66b', cup: '#d7262b', cupDark: '#9e1a1f', chalk: '#f3efe6', beer: '#e0a030' };
+const C = { night: '#0f1f26', deep: '#081217', bulb: '#ffc66b', chalk: '#f3efe6', beer: '#e0a030' };
+// Cup colours: solo and Player 1 red, Player 2 blue.
+const CUP_COLORS = [
+    { dark: '#9e1a1f', main: '#d7262b', light: '#e64a46', lip: '#f04d4a' },
+    { dark: '#163f8f', main: '#1f5fd6', light: '#4a82e6', lip: '#5a8ff0' }
+];
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), ctx = canvas.getContext('2d');
@@ -332,12 +337,12 @@ function drawBackground() {
 function font(size, family) { return `${family === 'sign' ? 400 : 700} ${size}px ${family === 'sign' ? 'Bungee' : '"Barlow Semi Condensed"'}, sans-serif`; }
 
 function drawCup(x, y, sinkK) {
-    const w = RULES.cupW, h = RULES.cupH;
+    const w = RULES.cupW, h = RULES.cupH, col = CUP_COLORS[S.mode === 'duo' ? S.cur : 0];
     ctx.save();
     if (sinkK) { ctx.globalAlpha = 1 - sinkK; ctx.translate(0, sinkK * 12); }
     // Body: tapered like a party cup, with the classic ridge line.
     const body = ctx.createLinearGradient(x, 0, x + w, 0);
-    body.addColorStop(0, C.cupDark); body.addColorStop(0.35, C.cup); body.addColorStop(0.7, '#e64a46'); body.addColorStop(1, C.cupDark);
+    body.addColorStop(0, col.dark); body.addColorStop(0.35, col.main); body.addColorStop(0.7, col.light); body.addColorStop(1, col.dark);
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w - 4, y + h); ctx.lineTo(x + 4, y + h); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1;
@@ -347,7 +352,7 @@ function drawCup(x, y, sinkK) {
     ctx.beginPath(); ctx.ellipse(x + w / 2, y, w / 2, 4.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = C.beer;
     ctx.beginPath(); ctx.ellipse(x + w / 2, y + 1.2, w / 2 - 3, 3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#f04d4a'; ctx.lineWidth = 2;
+    ctx.strokeStyle = col.lip; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(x + w / 2, y, w / 2, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
 }
@@ -444,7 +449,7 @@ function draw() {
         const mx = 290, my = 96, mw = 220, mh = 18;
         ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(mx, my, mw, mh, 9); ctx.fill();
         const grad = ctx.createLinearGradient(mx, 0, mx + mw, 0);
-        grad.addColorStop(0, C.bulb); grad.addColorStop(1, C.cup);
+        grad.addColorStop(0, C.bulb); grad.addColorStop(1, CUP_COLORS[S.mode === 'duo' ? S.cur : 0].main);
         ctx.save(); roundRect(mx, my, mw, mh, 9); ctx.clip();
         ctx.fillStyle = grad; ctx.fillRect(mx, my, mw * S.power, mh);
         ctx.restore();
