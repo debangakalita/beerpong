@@ -171,7 +171,7 @@ const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, 24, 16),
 ballMesh.castShadow = true;
 scene.add(ballMesh);
 
-// Dotted arc preview (like the original): shows the launch angle at mid power, not the landing spot.
+// Dotted arc preview (like the original): shows the throw's shape at the current angle, not the landing spot.
 const ARC_N = 22;
 const arcGeo = new THREE.BufferGeometry();
 arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_N * 3), 3));
@@ -179,13 +179,34 @@ const guide = new THREE.Points(arcGeo, new THREE.PointsMaterial({ color: 0xffc66
 guide.frustumCulled = false;
 scene.add(guide);
 function updateArc(elevDeg) {
-    const el = elevDeg * Math.PI / 180, sp = T.minSpeed + (T.maxSpeed - T.minSpeed) * 0.5;
+    const el = elevDeg * Math.PI / 180, sp = P.speedFor(elevDeg, 0.5);
     const vy = Math.sin(el) * sp, vz = -Math.cos(el) * sp, pos = arcGeo.attributes.position;
     for (let i = 0; i < ARC_N; i++) {
         const t = 0.04 + i * 0.03;
         pos.setXYZ(i, T.release.x, T.release.y + vy * t - 0.5 * T.g * t * t, T.release.z + vz * t);
     }
     pos.needsUpdate = true;
+}
+
+// Last-shot marker: a faint trace of your previous throw, so you can correct the next one.
+const GHOST_MAX = 400;
+const ghostGeo = new THREE.BufferGeometry();
+ghostGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GHOST_MAX * 3), 3));
+ghostGeo.setDrawRange(0, 0);
+const ghost = new THREE.Points(ghostGeo, new THREE.PointsMaterial({ color: 0xf3efe6, size: 0.017, transparent: true, opacity: 0.6, depthWrite: false }));
+ghost.frustumCulled = false;
+ghost.visible = false;
+scene.add(ghost);
+let recording = null;   // path of the throw in flight, until it first touches down
+function showGhost(last) {
+    ghost.visible = !!last;
+    $('lastMark').style.display = last ? 'block' : 'none';
+    if (!last) return;
+    const pos = ghostGeo.attributes.position;
+    for (let i = 0; i < last.path.length; i++) pos.setXYZ(i, ...last.path[i]);
+    pos.needsUpdate = true;
+    ghostGeo.setDrawRange(0, last.path.length);
+    $('lastMark').style.bottom = (last.power * 100) + '%';
 }
 
 // Splash droplets when a ball lands in a cup.
@@ -238,7 +259,7 @@ const S = {
 const THROWS_PER_TURN = 2;
 // Original game values: the angle swings 30-60 degrees at 2 deg per frame (120/s), power fills at 0.9/s.
 const ELEV_MIN = 30, ELEV_MAX = 60, ELEV_SPEED = 120;
-const POWER_SPEED = 0.9;
+const POWER_SPEED = 0.83; // power now spans the table, so the meter is a touch slower: same time window per cup
 const SCORE_PER_CUP = 100;
 
 function player() { return S.players[S.cur]; }
@@ -248,7 +269,7 @@ function cupsLeft(p = player()) { return p.rack.filter(c => c.active).length; }
 function startGame(mode) {
     S.mode = mode;
     const names = mode === 'solo' ? ['Solo'] : ['Player 1', 'Player 2'];
-    S.players = names.map(name => ({ name, rack: P.makeRack(), throws: 0, made: 0, score: 0 }));
+    S.players = names.map(name => ({ name, rack: P.makeRack(), throws: 0, made: 0, score: 0, last: null }));
     S.cur = 0; S.turnThrows = 0;
     $('menu').hidden = true; $('over').hidden = true;
     layoutRack(true);
@@ -273,6 +294,7 @@ function readyThrow() {
     S.power = 0; S.powerDir = 1;
     ballMesh.visible = true;
     guide.visible = true;
+    showGhost(S.players.length ? player().last : null);
     updateHud();
 }
 
@@ -287,9 +309,12 @@ function press() {
 function release() {
     if (S.phase !== 'charge') return;
     $('meter').classList.remove('on');
-    S.ball = P.launch(S.elev, S.power);
+    // Last cup: near misses on the inside of the rim rattle in.
+    S.ball = P.launch(S.elev, S.power, 0, { rattleIn: cupsLeft() === 1 });
     S.phase = 'flight';
     guide.visible = false;
+    showGhost(null);
+    recording = { power: S.power, path: [[T.release.x, T.release.y, T.release.z]] };
     player().throws++;
     S.turnThrows++;
     updateHud();
@@ -297,6 +322,7 @@ function release() {
 
 function resolve(done) {
     S.phase = 'result';
+    if (recording) { player().last = recording; recording = null; }
     S.resultT = 1.35;
     const p = player();
     if (done.result === 'score') {
@@ -307,7 +333,8 @@ function resolve(done) {
         splash(c.x, T.tableY + beerY, c.z);
         plop();
         const left = cupsLeft();
-        call('Scored!', `+${SCORE_PER_CUP}, ${done.reason.toLowerCase()}`, true, 1.2);
+        if (done.reason === 'Rattled in') call('Rattled in!', `+${SCORE_PER_CUP}`, true, 1.3);
+        else call('Scored!', `+${SCORE_PER_CUP}, ${done.reason.toLowerCase()}`, true, 1.2);
     } else {
         call(done.reason, '', false, 1.0);
     }
@@ -328,7 +355,7 @@ function nextThrow() {
 
 function gameOver(winner) {
     S.phase = 'over';
-    ballMesh.visible = false; guide.visible = false;
+    ballMesh.visible = false; guide.visible = false; showGhost(null);
     $('overTitle').textContent = 'Game over!';
     if (S.mode === 'solo') {
         const best = readBest();
@@ -449,6 +476,7 @@ function frame() {
             else if (ev.type === 'rim' || ev.type === 'wall') tone(2300, 0.05, Math.min(0.25, ev.strength * 0.1 + 0.05));
         }
         ballMesh.position.set(S.ball.p.x, S.ball.p.y, S.ball.p.z);
+        if (recording && !S.ball.bounces && recording.path.length < GHOST_MAX) recording.path.push([S.ball.p.x, S.ball.p.y, S.ball.p.z]);
         if (S.ball.done) resolve(S.ball.done);
     } else if (S.phase === 'result') {
         S.resultT -= dt;
@@ -494,7 +522,7 @@ function frame() {
 }
 
 // Menu backdrop shows a full rack.
-S.players = [{ name: 'Solo', rack: P.makeRack(), throws: 0, made: 0, score: 0 }];
+S.players = [{ name: 'Solo', rack: P.makeRack(), throws: 0, made: 0, score: 0, last: null }];
 layoutRack(true);
 showBest();
 resize();

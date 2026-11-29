@@ -13,9 +13,12 @@
         rimTube: 0.003,
         cupSpacing: 0.098,
         release: { x: 0, y: 1.15, z: 0.3 },
-        minSpeed: 3.9,         // power 0
-        maxSpeed: 5.7,         // power 1
-        maxFlight: 4,          // the original 4-second shot timer
+        // Power is distance: the meter sets where the ball comes down to cup-rim height,
+        // measured from the player's edge of the table. Same at every angle.
+        minReach: 0.8,         // power 0: about a third of the way down the table
+        maxReach: 2.56,        // power 1: past the end (2.44 m); only the top ~10% of the meter goes out
+        rattleDepth: 0.008,    // last cup: a falling ball clipping the inner 8 mm of the rim rattles in
+        maxFlight: 4,          // safety limit for a ball that never settles
         dt: 1 / 600
     };
 
@@ -29,9 +32,21 @@
         return T.cupBotR + (T.cupTopR - T.cupBotR) * t;
     }
 
+    function reachFor(power) { return T.minReach + (T.maxReach - T.minReach) * power; }
+
+    // Launch speed that brings the ball down to rim height at the given reach, for this angle.
+    function speedFor(elevationDeg, power) {
+        const el = elevationDeg * Math.PI / 180;
+        const X = reachFor(power) + T.release.z;               // horizontal distance from the hand
+        const h = T.release.y - (T.tableY + T.cupH);            // drop from hand to rim height
+        const c = Math.cos(el);
+        return Math.sqrt(T.g * X * X / (2 * c * c * (X * Math.tan(el) + h)));
+    }
+
     // elevationDeg: launch angle above horizontal (the original game's swinging angle).
-    function launch(elevationDeg, power, yawDeg = 0) {
-        const speed = T.minSpeed + (T.maxSpeed - T.minSpeed) * power;
+    // opts.rattleIn: let near-miss rim clips fall in (used for the last cup).
+    function launch(elevationDeg, power, yawDeg = 0, opts = {}) {
+        const speed = speedFor(elevationDeg, power);
         const el = elevationDeg * Math.PI / 180;
         const yaw = yawDeg * Math.PI / 180;
         const horiz = Math.cos(el) * speed;
@@ -43,7 +58,8 @@
             rimHits: 0,
             wallHits: 0,
             rolling: false,
-            done: null,          // null | { result: 'score' | 'miss', cup, reason }
+            done: null,
+            rattleIn: !!opts.rattleIn,          // null | { result: 'score' | 'miss', cup, reason }
             insideCup: -1
         };
     }
@@ -97,6 +113,10 @@
                 const nr = dr / dist, ny = dy / dist;
                 const nx = ux * nr, nz = uz * nr;
                 const vn = v.x * nx + v.y * ny + v.z * nz;
+                // Last cup: a falling ball that clips the inner part of the rim rattles in.
+                if (ball.rattleIn && dr < -T.rattleDepth && v.y < 0) {
+                    return finish(ball, events, { result: 'score', cup: i, reason: 'Rattled in' });
+                }
                 if (vn < 0) {
                     const e = 0.55;
                     v.x -= (1 + e) * vn * nx; v.y -= (1 + e) * vn * ny; v.z -= (1 + e) * vn * nz;
@@ -165,7 +185,7 @@
         events.push({ type: done.result, ...done });
     }
 
-    const api = { T, makeRack, launch, step, cupRadiusAt };
+    const api = { T, makeRack, launch, step, cupRadiusAt, speedFor, reachFor };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.PongPhysics = api;
 })(typeof window !== 'undefined' ? window : globalThis);
