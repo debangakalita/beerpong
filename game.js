@@ -113,6 +113,7 @@ function resetBall() {
     S.rolling = false;
     S.message = '';
     S.phase = 'aim';
+    snapshot();
 }
 
 function press() {
@@ -272,8 +273,19 @@ function score(cup, index) {
     endShot('Scored!', true);
 }
 
+// ---------- Smooth drawing ----------
+// Physics runs at a fixed 60 Hz. Screens refresh at 60-144 Hz, so each frame draws the ball,
+// angle and power part-way between the last two ticks instead of jumping tick to tick.
+const P0 = { x: 0, y: 0, angle: 45, power: 0 };
+function snapshot() { P0.x = S.ball.x; P0.y = S.ball.y; P0.angle = S.angle; P0.power = S.power; }
+function view(alpha) {
+    const lerp = (a, b) => a + (b - a) * alpha;
+    return { x: lerp(P0.x, S.ball.x), y: lerp(P0.y, S.ball.y), angle: lerp(P0.angle, S.angle), power: lerp(P0.power, S.power) };
+}
+
 // ---------- Tick ----------
 function tick() {
+    snapshot();
     if (S.phase === 'aim') {
         // Same swing as the original: 2 degrees a tick, turning at 30 and 60.
         S.angle += RULES.angleSpeed * S.angleDir;
@@ -387,14 +399,14 @@ function drawCup(x, y, sinkK) {
     ctx.restore();
 }
 
-function draw() {
+function draw(alpha = 1) {
     if (!bg) drawBackground();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(bg, 0, 0);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     if (!S.players.length) return;
 
-    const b = S.ball, aiming = S.phase === 'aim', charging = S.phase === 'charge';
+    const b = view(alpha), aiming = S.phase === 'aim', charging = S.phase === 'charge';
 
     // Cups (and the one sinking after a score).
     cups().forEach((c, i) => {
@@ -404,7 +416,7 @@ function draw() {
 
     // Dotted preview arc, as in the original: it shows the angle at a fixed speed, not your power.
     if (aiming) {
-        const a = -S.angle * Math.PI / 180;
+        const a = -b.angle * Math.PI / 180;
         let x = b.x, y = b.y, vx = Math.cos(a) * RULES.previewSpeed, vy = Math.sin(a) * RULES.previewSpeed;
         ctx.fillStyle = 'rgba(255,198,107,0.75)';
         for (let i = 0; i < 20; i++) {
@@ -424,7 +436,7 @@ function draw() {
             ctx.fillStyle = `rgba(243,239,230,${(i / S.trail.length) * 0.25})`;
             ctx.beginPath(); ctx.arc(p.x, p.y, RULES.ballR * (0.4 + 0.5 * i / S.trail.length), 0, Math.PI * 2); ctx.fill();
         });
-        const sinkY = S.sinking && S.phase === 'result' ? cups()[S.sinking.index].y + 4 + S.sinking.ticks : b.y;
+        const sinkY = S.sinking && S.phase === 'result' ? cups()[S.sinking.index].y + 4 + S.sinking.ticks + alpha : b.y;
         const bx = S.sinking && S.phase === 'result' ? S.sinking.x + RULES.cupW / 2 : b.x;
         const gb = ctx.createRadialGradient(bx - 3, sinkY - 3, 1, bx, sinkY, RULES.ballR);
         gb.addColorStop(0, '#ffffff'); gb.addColorStop(1, '#d9d2c2');
@@ -439,7 +451,7 @@ function draw() {
     // Angle readout beside the ball.
     if (aiming) {
         ctx.fillStyle = C.bulb; ctx.font = font(18, 'sign');
-        ctx.fillText(`${Math.round(S.angle)}°`, b.x + 18, b.y - 18);
+        ctx.fillText(`${Math.round(b.angle)}°`, b.x + 18, b.y - 18);
     }
 
     // HUD: score and timer.
@@ -476,11 +488,11 @@ function draw() {
         const grad = ctx.createLinearGradient(mx, 0, mx + mw, 0);
         grad.addColorStop(0, C.bulb); grad.addColorStop(1, CUP_COLORS[S.mode === 'duo' ? S.cur : 0].main);
         ctx.save(); roundRect(mx, my, mw, mh, 9); ctx.clip();
-        ctx.fillStyle = grad; ctx.fillRect(mx, my, mw * S.power, mh);
+        ctx.fillStyle = grad; ctx.fillRect(mx, my, mw * b.power, mh);
         ctx.restore();
         ctx.strokeStyle = 'rgba(243,239,230,0.6)'; ctx.lineWidth = 2; roundRect(mx, my, mw, mh, 9); ctx.stroke();
         ctx.fillStyle = C.chalk; ctx.font = font(17, 'text');
-        ctx.fillText(`Power: ${Math.round(S.power * 100)}%`, mx + mw + 12, my + 15);
+        ctx.fillText(`Power: ${Math.round(b.power * 100)}%`, mx + mw + 12, my + 15);
     }
 
     // Instructions.
@@ -544,7 +556,7 @@ function frame(now) {
     acc += Math.min(0.1, (now - last) / 1000);
     last = now;
     while (acc >= TICK) { tick(); acc -= TICK; }
-    draw();
+    draw(acc / TICK);
     requestAnimationFrame(frame);
 }
 
@@ -557,5 +569,5 @@ requestAnimationFrame(frame);
 $('soloBtn').focus();
 
 // Test hook for automated playtests.
-window.__pong = { S, RULES, startGame, press, release, tick };
+window.__pong = { S, RULES, startGame, press, release, tick, draw };
 }
