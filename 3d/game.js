@@ -175,7 +175,8 @@ scene.add(ballMesh);
 const ARC_N = 22;
 const arcGeo = new THREE.BufferGeometry();
 arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_N * 3), 3));
-const guide = new THREE.Points(arcGeo, new THREE.PointsMaterial({ color: 0xffc66b, size: 0.022, transparent: true, opacity: 0.9, depthWrite: false }));
+// toneMapped: false keeps the aim a true amber instead of being washed out to cream by the scene lighting.
+const guide = new THREE.Points(arcGeo, new THREE.PointsMaterial({ color: 0xffc66b, size: 0.022, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
 guide.frustumCulled = false;
 scene.add(guide);
 function updateArc(elevDeg) {
@@ -193,12 +194,27 @@ const GHOST_MAX = 400;
 const ghostGeo = new THREE.BufferGeometry();
 ghostGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GHOST_MAX * 3), 3));
 ghostGeo.setDrawRange(0, 0);
-const ghost = new THREE.Points(ghostGeo, new THREE.PointsMaterial({ color: 0xf3efe6, size: 0.017, transparent: true, opacity: 0.6, depthWrite: false }));
+// A thin, faint grey-blue line: clearly secondary to the dotted amber aim.
+const ghost = new THREE.Line(ghostGeo, new THREE.LineBasicMaterial({ color: 0x9db4c0, transparent: true, opacity: 0.4, depthWrite: false }));
 ghost.frustumCulled = false;
 ghost.visible = false;
 scene.add(ghost);
 let recording = null;   // path of the throw in flight, until it first touches down
+// The player can switch the last-throw line off; the choice is remembered.
+let traceOn = true;
+try { traceOn = localStorage.getItem('beerpong3d.trace') !== 'off'; } catch (e) {}
+let ghostLast = null;
+function setTrace(on) {
+    traceOn = on;
+    try { localStorage.setItem('beerpong3d.trace', on ? 'on' : 'off'); } catch (e) {}
+    const btn = $('traceBtn');
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = on ? 'Last throw line: on' : 'Last throw line: off';
+    showGhost(ghostLast);
+}
 function showGhost(last) {
+    ghostLast = last;
+    if (!traceOn) last = null;
     ghost.visible = !!last;
     $('lastMark').style.display = last ? 'block' : 'none';
     if (!last) return;
@@ -427,6 +443,9 @@ window.addEventListener('pointerup', release);
 window.addEventListener('pointercancel', release);
 window.addEventListener('blur', release);
 
+$('traceBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('traceBtn').onclick = e => { setTrace(!traceOn); e.currentTarget.blur(); };
+setTrace(traceOn);
 $('soloBtn').onclick = () => startGame('solo');
 $('duoBtn').onclick = () => startGame('duo');
 $('againBtn').onclick = () => startGame(S.mode);
