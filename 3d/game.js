@@ -20,8 +20,8 @@ scene.background = new THREE.Color(NIGHT);
 scene.fog = new THREE.Fog(NIGHT, 4, 10);
 
 const camera = new THREE.PerspectiveCamera(48, 1, 0.01, 40);
-const CAM_HOME = new THREE.Vector3(0, 1.5, 0.95);
-const LOOK_HOME = new THREE.Vector3(0, 0.86, -2.0);
+const CAM_HOME = new THREE.Vector3(1.15, 1.6, 1.45);
+const LOOK_HOME = new THREE.Vector3(-0.1, 0.98, -0.95);
 const camPos = CAM_HOME.clone(), camLook = LOOK_HOME.clone();
 camera.position.copy(camPos); camera.lookAt(camLook);
 
@@ -30,7 +30,10 @@ function resize() {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // Portrait phones need a wider lens to keep the whole rack in view.
-    camera.fov = camera.aspect < 1 ? 40 + (1 - camera.aspect) * 36 : 40;
+    const portrait = camera.aspect < 1;
+    camera.fov = portrait ? 40 + (1 - camera.aspect) * 44 : 40;
+    // Portrait screens are narrow: aim the view nearer the thrower so the ball stays in frame.
+    LOOK_HOME.z = portrait ? -0.55 : -0.95;
     camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -166,20 +169,22 @@ const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, 24, 16),
 ballMesh.castShadow = true;
 scene.add(ballMesh);
 
-const guideTex = canvasTex(32, 256, (g, w, h) => {
-    const grad = g.createLinearGradient(0, h, 0, 0);
-    grad.addColorStop(0, 'rgba(255,198,107,0.85)'); grad.addColorStop(1, 'rgba(255,198,107,0)');
-    g.fillStyle = grad;
-    for (let y = 0; y < h; y += 24) g.fillRect(0, y, w, 14);
-});
-const guide = new THREE.Group();
-const guideStrip = new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.9),
-    new THREE.MeshBasicMaterial({ map: guideTex, transparent: true, depthWrite: false }));
-guideStrip.rotation.x = -Math.PI / 2;
-guideStrip.position.set(0, 0, -0.45);
-guide.add(guideStrip);
-guide.position.set(T.release.x, T.tableY + 0.002, 0);
+// Dotted arc preview (like the original): shows the launch angle at mid power, not the landing spot.
+const ARC_N = 22;
+const arcGeo = new THREE.BufferGeometry();
+arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_N * 3), 3));
+const guide = new THREE.Points(arcGeo, new THREE.PointsMaterial({ color: 0xffc66b, size: 0.022, transparent: true, opacity: 0.9, depthWrite: false }));
+guide.frustumCulled = false;
 scene.add(guide);
+function updateArc(elevDeg) {
+    const el = elevDeg * Math.PI / 180, sp = T.minSpeed + (T.maxSpeed - T.minSpeed) * 0.5;
+    const vy = Math.sin(el) * sp, vz = -Math.cos(el) * sp, pos = arcGeo.attributes.position;
+    for (let i = 0; i < ARC_N; i++) {
+        const t = 0.04 + i * 0.03;
+        pos.setXYZ(i, T.release.x, T.release.y + vy * t - 0.5 * T.g * t * t, T.release.z + vz * t);
+    }
+    pos.needsUpdate = true;
+}
 
 // Splash droplets when a ball lands in a cup.
 const dropGeo = new THREE.SphereGeometry(0.004, 6, 4);
@@ -225,13 +230,14 @@ function plop() {
 // ---------- Game state ----------
 const S = {
     mode: 'solo', players: [], cur: 0, turnThrows: 0,
-    phase: 'menu', aim: 0, aimT: 0, power: 0, powerDir: 1,
+    phase: 'menu', elev: 45, elevDir: -1, power: 0, powerDir: 1,
     ball: null, resultT: 0, sinking: null
 };
 const THROWS_PER_TURN = 2;
-const AIM_RANGE = 7;   // degrees either side
-const AIM_SPEED = 1.9; // radians of the swing per second
-const POWER_SPEED = 1.25;
+// Original game values: the angle swings 30-60 degrees at 2 deg per frame (120/s), power fills at 0.9/s.
+const ELEV_MIN = 30, ELEV_MAX = 60, ELEV_SPEED = 120;
+const POWER_SPEED = 0.9;
+const SCORE_PER_CUP = 100;
 
 function player() { return S.players[S.cur]; }
 function rack() { return player().rack; }
@@ -240,7 +246,7 @@ function cupsLeft(p = player()) { return p.rack.filter(c => c.active).length; }
 function startGame(mode) {
     S.mode = mode;
     const names = mode === 'solo' ? ['Solo'] : ['Player 1', 'Player 2'];
-    S.players = names.map(name => ({ name, rack: P.makeRack(), throws: 0, made: 0 }));
+    S.players = names.map(name => ({ name, rack: P.makeRack(), throws: 0, made: 0, score: 0 }));
     S.cur = 0; S.turnThrows = 0;
     $('menu').hidden = true; $('over').hidden = true;
     layoutRack(true);
@@ -278,7 +284,7 @@ function press() {
 function release() {
     if (S.phase !== 'charge') return;
     $('meter').classList.remove('on');
-    S.ball = P.launch(S.aim, S.power);
+    S.ball = P.launch(S.elev, S.power);
     S.phase = 'flight';
     guide.visible = false;
     player().throws++;
@@ -293,12 +299,12 @@ function resolve(done) {
     if (done.result === 'score') {
         const c = rack()[done.cup];
         c.active = false;
-        p.made++;
+        p.made++; p.score += SCORE_PER_CUP;
         S.sinking = { cup: done.cup, t: 0 };
         splash(c.x, T.tableY + beerY, c.z);
         plop();
         const left = cupsLeft();
-        call(done.reason === 'Swish' ? 'Swish!' : done.reason + '!', left ? `${left} ${left === 1 ? 'cup' : 'cups'} left` : 'Last cup!', true, 1.2);
+        call('Scored!', `+${SCORE_PER_CUP}, ${done.reason.toLowerCase()}`, true, 1.2);
     } else {
         call(done.reason, '', false, 1.0);
     }
@@ -320,19 +326,18 @@ function nextThrow() {
 function gameOver(winner) {
     S.phase = 'over';
     ballMesh.visible = false; guide.visible = false;
-    const acc = Math.round(100 * winner.made / Math.max(1, winner.throws));
+    $('overTitle').textContent = 'Game over!';
     if (S.mode === 'solo') {
         const best = readBest();
         const isBest = !best || winner.throws < best;
         if (isBest) writeBest(winner.throws);
-        $('overTitle').textContent = 'Rack cleared';
-        $('overText').textContent = `All 10 cups in ${winner.throws} throws (${acc}% accuracy). ` +
+        $('overText').textContent = `Final score: ${winner.score}. You needed ${winner.throws} throws. ` +
             (isBest ? 'That is your new best.' : `Your best is ${best} throws.`);
     } else {
         const other = S.players[1 - S.cur];
         const left = cupsLeft(other);
         $('overTitle').textContent = `${winner.name} wins`;
-        $('overText').textContent = `Cleared the rack in ${winner.throws} throws. ${other.name} had ${left} ${left === 1 ? 'cup' : 'cups'} still standing.`;
+        $('overText').textContent = `Final score: ${winner.score} in ${winner.throws} throws. ${other.name} had ${left} ${left === 1 ? 'cup' : 'cups'} left.`;
     }
     $('over').hidden = false;
     $('againBtn').focus();
@@ -360,10 +365,9 @@ function call(text, sub, good, secs) {
 function updateHud() {
     if (!S.players.length) return;
     const p = player();
-    $('cupsLeft').textContent = cupsLeft(p);
-    $('scoreSub').textContent = S.mode === 'solo'
-        ? `cups left, ${p.throws} ${p.throws === 1 ? 'throw' : 'throws'}`
-        : `cups left for ${p.name}`;
+    $('cupsLeft').textContent = p.score;
+    const left = cupsLeft(p);
+    $('scoreSub').textContent = `${left} ${left === 1 ? 'cup' : 'cups'} left, ${p.throws} ${p.throws === 1 ? 'throw' : 'throws'}`;
     $('who').textContent = S.mode === 'solo' ? 'Solo' : p.name;
     const balls = $('balls');
     balls.innerHTML = '';
@@ -407,8 +411,9 @@ function frame() {
     const time = clock.elapsedTime;
 
     if (S.phase === 'aim') {
-        S.aimT += dt * AIM_SPEED;
-        S.aim = Math.sin(S.aimT) * AIM_RANGE;
+        S.elev += S.elevDir * ELEV_SPEED * dt;
+        if (S.elev >= ELEV_MAX) { S.elev = ELEV_MAX; S.elevDir = -1; }
+        if (S.elev <= ELEV_MIN) { S.elev = ELEV_MIN; S.elevDir = 1; }
     }
     if (S.phase === 'charge') {
         S.power += S.powerDir * POWER_SPEED * dt;
@@ -416,12 +421,24 @@ function frame() {
         if (S.power <= 0) { S.power = 0; S.powerDir = 1; }
     }
     $('fill').style.height = (S.phase === 'charge' ? S.power * 100 : 0) + '%';
+    $('pct').textContent = S.phase === 'charge' ? `Power ${Math.round(S.power * 100)}%` : '';
+    const flying = S.phase === 'flight' && S.ball;
+    $('timer').textContent = flying ? `Time: ${Math.max(0, Math.ceil(T.maxFlight - S.ball.t))}s` : '';
+    const showAngle = S.phase === 'aim' || S.phase === 'charge';
+    const ang = $('angle');
+    ang.style.opacity = showAngle ? 1 : 0;
+    if (showAngle) {
+        tmpPos.copy(ballMesh.position).project(camera);
+        ang.style.left = ((tmpPos.x * 0.5 + 0.5) * stage.clientWidth + 26) + 'px';
+        ang.style.top = ((-tmpPos.y * 0.5 + 0.5) * stage.clientHeight - 30) + 'px';
+        ang.textContent = Math.round(S.elev) + '\u00b0';
+    }
 
     // Ball: held in hand while aiming, simulated while flying.
     if (S.phase === 'aim' || S.phase === 'charge' || (S.phase === 'menu')) {
         const bob = S.phase === 'charge' ? 0 : Math.sin(time * 2.4) * 0.006;
         ballMesh.position.set(T.release.x, T.release.y + bob, T.release.z);
-        guide.rotation.y = -S.aim * Math.PI / 180;
+        updateArc(S.elev);
     } else if (S.phase === 'flight' && S.ball) {
         const events = P.step(S.ball, rack(), dt);
         for (const ev of events) {
@@ -457,11 +474,11 @@ function frame() {
 
     // Camera: drifts after the ball in flight, settles back home otherwise.
     if (S.phase === 'flight' && S.ball) {
-        tmpLook.set(S.ball.p.x * 0.5, Math.min(S.ball.p.y, 1.1) * 0.4 + LOOK_HOME.y * 0.6, LOOK_HOME.z);
-        tmpPos.set(S.ball.p.x * 0.3, CAM_HOME.y, CAM_HOME.z - 0.25);
+        tmpLook.set(LOOK_HOME.x, Math.min(S.ball.p.y, 1.3) * 0.4 + LOOK_HOME.y * 0.6, LOOK_HOME.z + Math.min(0, S.ball.p.z + 1.2) * 0.45);
+        tmpPos.set(CAM_HOME.x - 0.1, CAM_HOME.y, CAM_HOME.z - 0.35);
     } else if (S.phase === 'menu') {
         tmpLook.copy(LOOK_HOME);
-        tmpPos.set(Math.sin(time * 0.25) * 0.35, CAM_HOME.y + 0.05, CAM_HOME.z + 0.15);
+        tmpPos.set(CAM_HOME.x + Math.sin(time * 0.25) * 0.25, CAM_HOME.y + 0.05, CAM_HOME.z + 0.15);
     } else {
         tmpLook.copy(LOOK_HOME); tmpPos.copy(CAM_HOME);
     }
@@ -474,7 +491,7 @@ function frame() {
 }
 
 // Menu backdrop shows a full rack.
-S.players = [{ name: 'Solo', rack: P.makeRack(), throws: 0, made: 0 }];
+S.players = [{ name: 'Solo', rack: P.makeRack(), throws: 0, made: 0, score: 0 }];
 layoutRack(true);
 showBest();
 resize();
@@ -482,5 +499,5 @@ requestAnimationFrame(frame);
 $('soloBtn').focus();
 
 // Test hook for automated playtests.
-window.__pong = { S, startGame, press, release };
+window.__pong = { S, startGame, press, release, ELEV_MIN, ELEV_MAX };
 }

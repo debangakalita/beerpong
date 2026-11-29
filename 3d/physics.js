@@ -13,26 +13,15 @@
         rimTube: 0.003,
         cupSpacing: 0.098,
         release: { x: 0, y: 1.15, z: 0.3 },
-        elevationDeg: 52,      // fixed lob angle
         minSpeed: 3.9,         // power 0
         maxSpeed: 5.7,         // power 1
-        maxFlight: 4,          // seconds before a throw counts as dead
+        maxFlight: 4,          // the original 4-second shot timer
         dt: 1 / 600
     };
 
-    // Standard 10-cup triangle (4-3-2-1), apex pointing at the thrower.
+    // Three cups in a row down the middle of the table, far end, like the original game.
     function makeRack() {
-        const cups = [];
-        const s = T.cupSpacing;
-        const zBack = -T.tableLen + 0.065;
-        const rowStep = s * Math.sin(Math.PI / 3);
-        for (let r = 0; r < 4; r++) {
-            const n = 4 - r;
-            for (let i = 0; i < n; i++) {
-                cups.push({ x: (i - (n - 1) / 2) * s, z: zBack + r * rowStep, active: true });
-            }
-        }
-        return cups;
+        return [-1.97, -2.14, -2.31].map(z => ({ x: 0, z, active: true }));
     }
 
     function cupRadiusAt(y) {
@@ -40,10 +29,11 @@
         return T.cupBotR + (T.cupTopR - T.cupBotR) * t;
     }
 
-    function launch(aimDeg, power) {
+    // elevationDeg: launch angle above horizontal (the original game's swinging angle).
+    function launch(elevationDeg, power, yawDeg = 0) {
         const speed = T.minSpeed + (T.maxSpeed - T.minSpeed) * power;
-        const el = T.elevationDeg * Math.PI / 180;
-        const yaw = aimDeg * Math.PI / 180;
+        const el = elevationDeg * Math.PI / 180;
+        const yaw = yawDeg * Math.PI / 180;
         const horiz = Math.cos(el) * speed;
         return {
             p: { ...T.release },
@@ -159,7 +149,7 @@
         }
 
         if (p.y < 0.05) return finish(ball, events, { result: 'miss', reason: missReason(ball) });
-        if (ball.t > T.maxFlight) return finish(ball, events, { result: 'miss', reason: 'Dead ball' });
+        if (ball.t > T.maxFlight) return finish(ball, events, { result: 'miss', reason: "Time's up!" });
     }
 
     function missReason(ball) {

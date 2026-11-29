@@ -33,6 +33,9 @@ html,body{margin:0;height:100%;background:var(--night);color:var(--ink);overflow
   border-radius:11px;background:rgba(0,0,0,.45);border:2px solid rgba(243,239,230,.5);overflow:hidden;opacity:.35;transition:opacity .15s}
 #meter.on{opacity:1}
 #meter .fill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(to top,var(--bulb),var(--cup))}
+#angle{font:400 22px/1 Bungee,sans-serif;color:var(--bulb);transition:opacity .12s}
+#pct{right:14px;top:calc(50% + min(23vh,160px) + 10px);font-weight:700;white-space:nowrap}
+#timer{color:var(--bulb);font-weight:700}
 #hint{bottom:max(22px,env(safe-area-inset-bottom));left:20px;opacity:.9;white-space:nowrap}
 #hint .narrow{display:none}
 #hint kbd{font:inherit;border:2px solid rgba(243,239,230,.6);border-radius:6px;padding:0 6px}
@@ -62,16 +65,18 @@ button:focus-visible{outline:3px solid var(--bulb);outline-offset:3px}
 <body>
 <div id="stage"></div>
 
-<div class="hud" id="score"><div class="big" id="cupsLeft">10</div><div class="small" id="scoreSub">cups left</div></div>
+<div class="hud" id="score"><div class="big" id="cupsLeft">0</div><div class="small" id="scoreSub">3 cups left</div><div class="small" id="timer"></div></div>
 <div class="hud" id="turn"><div class="who" id="who">Solo</div><div class="balls" id="balls"></div></div>
 <div class="hud" id="meter"><div class="fill" id="fill"></div></div>
 <div class="hud" id="hint"><span class="wide">Hold <kbd>Space</kbd> or press and hold the screen, then let go to throw</span><span class="narrow">Press and hold, then let go to throw</span></div>
 <div class="hud" id="call"></div>
+<div class="hud" id="angle"></div>
+<div class="hud" id="pct"></div>
 
 <div class="screen" id="menu">
   <div class="panel">
     <h1>Beer<span>Pong</span></h1>
-    <p>The aim swings left and right on its own. Hold to freeze it and charge the power, then let go to throw.</p>
+    <p>The angle swings on its own. Hold to freeze it and charge the power, then let go. Sink all three cups before the 4-second timer runs out on each throw.</p>
     <div class="btns">
       <button class="primary" id="soloBtn">Play solo</button>
       <button id="duoBtn">2 players</button>
@@ -82,7 +87,7 @@ button:focus-visible{outline:3px solid var(--bulb);outline-offset:3px}
 
 <div class="screen" id="over" hidden>
   <div class="panel">
-    <h2 id="overTitle">Rack cleared</h2>
+    <h2 id="overTitle">Game over!</h2>
     <p id="overText"></p>
     <div class="btns">
       <button class="primary" id="againBtn">Play again</button>
