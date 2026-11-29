@@ -142,6 +142,8 @@ const cupProfile = [
 ];
 const cupGeo = new THREE.LatheGeometry(cupProfile, 40);
 const cupOuter = new THREE.MeshStandardMaterial({ color: 0xd7262b, roughness: 0.42 });
+// Solo and Player 1 cups are red, Player 2 cups are blue.
+const CUP_COLORS = [0xd7262b, 0x1f5fd6];
 const cupInner = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.5, side: THREE.BackSide });
 const rimGeo = new THREE.TorusGeometry(T.cupTopR, T.rimTube, 8, 40);
 const rimMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.4 });
@@ -249,6 +251,7 @@ function startGame(mode) {
 }
 
 function layoutRack(instant) {
+    cupOuter.color.setHex(CUP_COLORS[S.mode === 'duo' ? S.cur : 0]);
     rack().forEach((c, i) => {
         const m = cupMeshes[i];
         m.position.set(c.x, T.tableY, c.z);
