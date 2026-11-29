@@ -1,31 +1,75 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Beer Pong</title>
-    <style>
-        body {
-            margin: 0;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            background: #2c2c2c;
-            font-family: Arial, sans-serif;
-            min-height: 100vh;
-        }
-        canvas {
-            border: 2px solid #333;
-            background: #1a1a1a;
-        }
-        h1 {
-            color: white;
-            margin-bottom: 20px;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beer Pong</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a late garage party, loud but warm.
+IDEA: the original side-view shot, staged in a garage under string lights.
+PICTURE: the canvas is the whole page; the table runs edge to edge.
+COLOUR and TYPE: slate-teal night, bulb amber, solo-cup red; Bungee for signage, Barlow Semi Condensed for text.
+LAYOUT: one 4:3 stage centred and scaled to the window; menus sit on top of it.
+*/
+:root{--night:#0f1f26;--deep:#081217;--bulb:#ffc66b;--cup:#d7262b;--chalk:#f3efe6;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--deep);color:var(--chalk);overflow:hidden;
+  font:600 17px/1.35 "Barlow Semi Condensed",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+body{display:grid;place-items:center;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
+#wrap{position:relative;width:min(100%,calc((100dvh - 20px) * 4 / 3));aspect-ratio:4/3;border-radius:14px;overflow:hidden;
+  box-shadow:0 20px 60px rgba(0,0,0,.55),0 0 0 1px rgba(243,239,230,.08)}
+#game{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+.screen{position:absolute;inset:0;display:grid;place-items:center;padding:20px;
+  background:radial-gradient(ellipse at 50% 35%,rgba(15,31,38,.5),rgba(6,12,15,.9))}
+.screen[hidden]{display:none}
+.panel{text-align:center;max-width:440px}
+h1{font:400 clamp(40px,9vw,80px)/.95 Bungee,sans-serif;margin:0;text-shadow:0 0 28px rgba(255,198,107,.45)}
+h1 span{display:block;color:var(--cup);text-shadow:0 0 22px rgba(215,38,43,.5)}
+h2{font:400 clamp(28px,6vw,46px)/1 Bungee,sans-serif;margin:0 0 6px;color:var(--bulb)}
+.panel p{margin:12px auto 0;opacity:.88;max-width:34ch;font-weight:500}
+.btns{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:22px}
+button{font:700 18px/1 "Barlow Semi Condensed",sans-serif;min-height:48px;padding:0 24px;border-radius:24px;
+  border:2px solid var(--chalk);background:transparent;color:var(--chalk);cursor:pointer}
+button.primary{background:var(--cup);border-color:var(--cup)}
+button:hover{filter:brightness(1.12)}
+button:focus-visible{outline:3px solid var(--bulb);outline-offset:3px}
+.note{margin-top:16px;opacity:.65;font-size:15px}
+#rotate{display:none;margin:14px 0 0;text-align:center;opacity:.7;font-weight:500}
+@media (orientation:portrait) and (max-width:700px){body{align-content:center}#rotate{display:block}}
+@media (max-width:520px){.panel p{font-size:15px}.btns{margin-top:16px}button{min-height:44px;font-size:16px}}
+</style>
 </head>
 <body>
-    <h1>Beer Pong</h1>
-    <canvas id="gameCanvas" width="800" height="600"></canvas>
-    <script src="game.js"></script>
+<div id="wrap">
+  <canvas id="game" aria-label="Beer pong table"></canvas>
+
+  <div class="screen" id="menu">
+    <div class="panel">
+      <h1>Beer<span>Pong</span></h1>
+      <p>The angle swings on its own. Hold Space, or press and hold the table, to set the power. Let go to shoot. Sink all three cups.</p>
+      <div class="btns">
+        <button class="primary" id="soloBtn">Play solo</button>
+        <button id="duoBtn">2 players</button>
+      </div>
+      <div class="note" id="bestLine"></div>
+    </div>
+  </div>
+
+  <div class="screen" id="over" hidden>
+    <div class="panel">
+      <h2 id="overTitle">Game Over!</h2>
+      <p id="overText"></p>
+      <div class="btns">
+        <button class="primary" id="againBtn">Play Again</button>
+        <button id="menuBtn">Main menu</button>
+      </div>
+    </div>
+  </div>
+</div>
+<p id="rotate">Turn your phone sideways for a bigger table.</p>
+<script src="game.js"></script>
 </body>
-</html> 
+</html>
