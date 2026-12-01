@@ -458,22 +458,27 @@ function draw(alpha = 1) {
     const p = player();
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(243,239,230,0.75)'; ctx.font = font(16, 'text');
-    ctx.fillText('Score', 24, 112);
+    ctx.fillText(S.mode === 'solo' ? 'Score' : `${p.name} score`, 24, 112);
     ctx.fillStyle = C.chalk; ctx.font = font(34, 'sign');
     ctx.fillText(String(p.score), 24, 146);
     ctx.fillStyle = 'rgba(243,239,230,0.75)'; ctx.font = font(16, 'text');
     ctx.fillText(`${cupsLeft(p)} ${cupsLeft(p) === 1 ? 'cup' : 'cups'} left, ${p.throws} ${p.throws === 1 ? 'shot' : 'shots'}`, 24, 168);
 
-    // 2-player: whose turn, under the score block, then shots left in the turn.
+    // 2-player: whose turn, and shots left in the turn.
     if (S.mode === 'duo') {
+        ctx.textAlign = 'right';
         ctx.fillStyle = C.bulb; ctx.font = font(20, 'sign');
-        ctx.fillText(p.name, 24, 200);
+        ctx.fillText(p.name, W - 24, 112);
+        const other = S.players[1 - S.cur];
+        ctx.fillStyle = 'rgba(243,239,230,0.75)'; ctx.font = font(16, 'text');
+        ctx.fillText(`${other.name}: ${other.score}`, W - 24, 134);
         for (let i = 0; i < THROWS_PER_TURN; i++) {
-            const x = 30 + i * 20, used = i >= THROWS_PER_TURN - S.turnThrows;
-            ctx.beginPath(); ctx.arc(x, 218, 6, 0, Math.PI * 2);
+            const x = W - 32 - i * 20, used = i >= THROWS_PER_TURN - S.turnThrows;
+            ctx.beginPath(); ctx.arc(x, 152, 6, 0, Math.PI * 2);
             if (used) { ctx.strokeStyle = 'rgba(243,239,230,0.35)'; ctx.lineWidth = 2; ctx.stroke(); }
             else { ctx.fillStyle = C.chalk; ctx.fill(); }
         }
+        ctx.textAlign = 'left';
     }
 
     // Power meter, top centre like the original.
