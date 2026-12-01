@@ -243,7 +243,64 @@ let ac = null;
 function audio() {
     if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } }
     if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+    // Browsers only allow sound after a tap or key press, so saved music starts on the first one.
+    if (ac && window.PongMusic) {
+        PongMusic.attach(ac);
+        if (musicChoice !== 'off' && PongMusic.playing !== musicChoice) PongMusic.play(musicChoice);
+    }
     return ac;
+}
+
+// ---------- Music (music.js: original loops, generated live) ----------
+let musicChoice = 'off', musicVolume = 0.5;
+try {
+    musicChoice = localStorage.getItem('beerpong3d.music') || 'off';
+    const v = parseFloat(localStorage.getItem('beerpong3d.musicVol'));
+    if (v >= 0 && v <= 1) musicVolume = v;
+} catch (e) {}
+function setMusic(id) {
+    musicChoice = id;
+    try { localStorage.setItem('beerpong3d.music', id); } catch (e) {}
+    audio();
+    if (id === 'off') PongMusic.stop(); else PongMusic.play(id);
+    renderMusicUi();
+}
+function renderMusicUi() {
+    const tr = PongMusic.tracks.find(t => t.id === musicChoice);
+    $('musicBtn').textContent = tr ? `Music: ${tr.name}` : 'Music: off';
+    $('musicBtn').setAttribute('aria-pressed', String(!!tr));
+    for (const b of document.querySelectorAll('#musicPanel [data-track]')) b.setAttribute('aria-checked', String(b.dataset.track === musicChoice));
+}
+function buildMusicUi() {
+    const list = $('trackList');
+    for (const t of [{ id: 'off', name: 'Off' }, ...PongMusic.tracks]) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.dataset.track = t.id; b.setAttribute('role', 'radio');
+        b.textContent = t.name;
+        if (t.bpm) { const s = document.createElement('span'); s.textContent = `${t.bpm} bpm`; b.appendChild(s); }
+        b.onclick = () => setMusic(t.id);
+        list.appendChild(b);
+    }
+    const vol = $('musicVol');
+    vol.value = Math.round(musicVolume * 100);
+    PongMusic.setVolume(musicVolume);
+    vol.oninput = () => {
+        musicVolume = vol.value / 100;
+        PongMusic.setVolume(musicVolume);
+        try { localStorage.setItem('beerpong3d.musicVol', String(musicVolume)); } catch (e) {}
+    };
+    const panel = $('musicPanel'), btn = $('musicBtn');
+    const open = on => { panel.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+    btn.onclick = () => open(panel.hidden);
+    // A tap outside the open panel only closes it: it must not also start a throw.
+    document.addEventListener('pointerdown', e => {
+        if (panel.hidden || panel.contains(e.target) || e.target === btn) return;
+        open(false);
+        e.stopPropagation(); e.preventDefault();
+    }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+    for (const el of [btn, panel]) el.addEventListener('pointerdown', e => e.stopPropagation());
+    renderMusicUi();
 }
 function tone(freq, dur, vol) {
     if (!ac) return;
@@ -306,6 +363,8 @@ function layoutRack(instant) {
 
 function readyThrow() {
     S.phase = 'aim';
+    PongMusic.duck(false);
+    PongMusic.setIntensity(S.players.length > 0 && cupsLeft() === 1);   // music lifts on the last cup
     S.ball = null;
     S.power = 0; S.powerDir = 1;
     ballMesh.visible = true;
@@ -328,6 +387,7 @@ function release() {
     // Last cup: near misses on the inside of the rim rattle in.
     S.ball = P.launch(S.elev, S.power, 0, { rattleIn: cupsLeft() === 1 });
     S.phase = 'flight';
+    PongMusic.duck(true);   // quieter while the ball is in the air
     guide.visible = false;
     showGhost(null);
     recording = { power: S.power, path: [[T.release.x, T.release.y, T.release.z]] };
@@ -354,6 +414,7 @@ function resolve(done) {
         S.sinking = { cup: done.cup, t: 0 };
         splash(c.x, T.tableY + beerY, c.z);
         plop();
+        PongMusic.accent();
         const left = cupsLeft();
         if (done.reason === 'Rattled in') call('Rattled in!', `+${SCORE_PER_CUP}`, true, 1.3);
         else call('Scored!', `+${SCORE_PER_CUP}, ${done.reason.toLowerCase()}`, true, 1.2);
@@ -377,6 +438,8 @@ function nextThrow() {
 
 function gameOver(winner) {
     S.phase = 'over';
+    PongMusic.duck(false);
+    PongMusic.setIntensity(false);
     ballMesh.visible = false; guide.visible = false; showGhost(null);
     $('overTitle').textContent = 'Game over!';
     if (S.mode === 'solo') {
@@ -452,9 +515,10 @@ window.addEventListener('blur', release);
 $('traceBtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('traceBtn').onclick = e => { setTrace(!traceOn); e.currentTarget.blur(); };
 setTrace(traceOn);
-$('soloBtn').onclick = () => startGame('solo');
-$('duoBtn').onclick = () => startGame('duo');
-$('againBtn').onclick = () => startGame(S.mode);
+buildMusicUi();
+$('soloBtn').onclick = () => { audio(); startGame('solo'); };
+$('duoBtn').onclick = () => { audio(); startGame('duo'); };
+$('againBtn').onclick = () => { audio(); startGame(S.mode); };
 $('menuBtn').onclick = () => { $('over').hidden = true; $('menu').hidden = false; S.phase = 'menu'; showBest(); };
 
 // ---------- Loop ----------
