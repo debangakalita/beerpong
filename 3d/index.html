@@ -37,14 +37,17 @@ html,body{margin:0;height:100%;background:var(--night);color:var(--ink);overflow
 #traceBtn{position:fixed;right:20px;top:calc(max(16px,env(safe-area-inset-top)) + 64px);z-index:2;min-height:36px;padding:0 14px;
   font:600 15px/1 "Barlow Semi Condensed",sans-serif;border-radius:18px;border:1.5px solid rgba(157,180,192,.55);background:rgba(8,18,23,.35);color:#c9d6dd}
 #traceBtn[aria-pressed=false]{border-color:rgba(243,239,230,.25);color:rgba(243,239,230,.55)}
-/* Music: a note icon on the left under the score. Click toggles; when on, hovering shows the three tracks. */
-#music{position:fixed;left:14px;top:calc(max(16px,env(safe-area-inset-top)) + 96px);z-index:3;display:flex;align-items:flex-start;gap:6px}
-#musicBtn{width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:rgba(243,239,230,.55);cursor:pointer}
-#musicBtn svg{width:24px;height:24px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+/* Music: a note icon in a circle, middle of the left edge (mirrors the power meter). Click toggles; when on, hovering shows the three tracks. */
+#music{position:fixed;left:20px;top:50%;transform:translateY(-50%);z-index:3;display:flex;align-items:center;gap:10px}
+#musicBtn{width:52px;height:52px;display:grid;place-items:center;padding:0;border:1.5px solid rgba(243,239,230,.3);border-radius:50%;
+  background:rgba(8,18,23,.45);color:rgba(243,239,230,.55);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);transition:border-color .15s,color .15s}
+#musicBtn svg{width:24px;height:24px}
 #musicBtn .slash{display:block}
-#musicBtn[aria-pressed=true]{color:var(--bulb)}
+#musicBtn[aria-pressed=true]{color:var(--bulb);border-color:rgba(255,198,107,.65)}
+#musicBtn:hover{border-color:rgba(243,239,230,.55)}
 #musicBtn[aria-pressed=true] .slash{display:none}
-#trackList{display:none;gap:2px;padding:6px;border-radius:12px;background:rgba(8,18,23,.88);border:1px solid rgba(243,239,230,.12)}
+#trackList{display:none;gap:2px;width:max-content;position:absolute;left:62px;top:50%;transform:translateY(-50%);padding:6px;border-radius:12px;background:rgba(8,18,23,.88);border:1px solid rgba(243,239,230,.12)}
+#music.on::after{content:'';position:absolute;left:52px;top:-60px;width:14px;height:172px}
 #music.on:hover #trackList,#music.on.show #trackList,#music.on:focus-within #trackList{display:grid}
 #trackList button{min-height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:rgba(243,239,230,.8);
   font:600 16px/1 "Barlow Semi Condensed",sans-serif;text-align:left;white-space:nowrap;cursor:pointer}
@@ -74,7 +77,9 @@ button.primary{background:var(--cup);border-color:var(--cup)}
 button:hover{filter:brightness(1.12)}
 button:focus-visible{outline:3px solid var(--bulb);outline-offset:3px}
 .best{margin-top:18px;opacity:.7;font-size:15px}
-@media (max-width:600px){#traceBtn{right:14px;font-size:14px}#music{left:6px}#meter{right:12px;width:18px}#score{left:14px}#turn{right:14px}#hint{font-size:15px;left:50%;transform:translateX(-50%)}#hint .wide{display:none}#hint .narrow{display:inline}}
+@media (max-width:600px){#traceBtn{right:14px;font-size:14px}#music{left:12px}#musicBtn{width:46px;height:46px}#trackList{left:56px}#meter{right:12px;width:18px}#score{left:14px}#turn{right:14px}#hint{font-size:15px;left:50%;transform:translateX(-50%)}#hint .wide{display:none}#hint .narrow{display:inline}}
+/* Upright phones: the ball is held at mid-height on the left, so the circle sits higher, clear of the ball and arc. */
+@media (orientation:portrait) and (max-width:600px){#music{top:34%}}
 @media (prefers-reduced-motion:reduce){#call{transition:none}}
 </style>
 </head>
