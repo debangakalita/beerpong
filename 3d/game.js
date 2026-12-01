@@ -338,6 +338,12 @@ function release() {
 
 function resolve(done) {
     S.phase = 'result';
+    // After a miss the ball keeps bouncing and rolling during the pause (it can't score any more).
+    S.drift = null;
+    if (done.result === 'miss' && S.ball.p.y > 0.05) {
+        S.drift = JSON.parse(JSON.stringify(S.ball));
+        Object.assign(S.drift, { done: null, endEarly: false, rattleIn: false });
+    }
     if (recording) { player().last = recording; recording = null; }
     S.resultT = 1.35;
     const p = player();
@@ -471,8 +477,6 @@ function frame() {
     }
     $('fill').style.height = (S.phase === 'charge' ? S.power * 100 : 0) + '%';
     $('pct').textContent = S.phase === 'charge' ? `Power ${Math.round(S.power * 100)}%` : '';
-    const flying = S.phase === 'flight' && S.ball;
-    $('timer').textContent = flying ? `Time: ${Math.max(0, Math.ceil(T.maxFlight - S.ball.t))}s` : '';
     const showAngle = S.phase === 'aim' || S.phase === 'charge';
     const ang = $('angle');
     ang.style.opacity = showAngle ? 1 : 0;
@@ -498,6 +502,10 @@ function frame() {
         if (recording && !S.ball.bounces && recording.path.length < GHOST_MAX) recording.path.push([S.ball.p.x, S.ball.p.y, S.ball.p.z]);
         if (S.ball.done) resolve(S.ball.done);
     } else if (S.phase === 'result') {
+        if (S.drift && !S.drift.done) {
+            P.step(S.drift, rack(), dt);
+            ballMesh.position.set(S.drift.p.x, S.drift.p.y, S.drift.p.z);
+        }
         S.resultT -= dt;
         if (S.resultT <= 0) nextThrow();
     }

@@ -39,7 +39,6 @@ html,body{margin:0;height:100%;background:var(--night);color:var(--ink);overflow
 #traceBtn[aria-pressed=false]{border-color:rgba(243,239,230,.25);color:rgba(243,239,230,.55)}
 #angle{font:400 22px/1 Bungee,sans-serif;color:var(--bulb);transition:opacity .12s}
 #pct{right:14px;top:calc(50% + min(23vh,160px) + 10px);font-weight:700;white-space:nowrap}
-#timer{color:var(--bulb);font-weight:700}
 #hint{bottom:max(22px,env(safe-area-inset-bottom));left:20px;opacity:.9;white-space:nowrap}
 #hint .narrow{display:none}
 #hint kbd{font:inherit;border:2px solid rgba(243,239,230,.6);border-radius:6px;padding:0 6px}
@@ -69,7 +68,7 @@ button:focus-visible{outline:3px solid var(--bulb);outline-offset:3px}
 <body>
 <div id="stage"></div>
 
-<div class="hud" id="score"><div class="big" id="cupsLeft">0</div><div class="small" id="scoreSub">3 cups left</div><div class="small" id="timer"></div></div>
+<div class="hud" id="score"><div class="big" id="cupsLeft">0</div><div class="small" id="scoreSub">3 cups left</div></div>
 <div class="hud" id="turn"><div class="who" id="who">Solo</div><div class="balls" id="balls"></div></div>
 <button id="traceBtn" type="button" aria-pressed="true">Last throw line: on</button>
 <div class="hud" id="meter"><div class="fill" id="fill"></div><div class="last" id="lastMark"></div></div>

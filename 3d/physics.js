@@ -18,7 +18,8 @@
         minReach: 0.8,         // power 0: about a third of the way down the table
         maxReach: 2.56,        // power 1: past the end (2.44 m); only the top ~10% of the meter goes out
         rattleDepth: 0.008,    // last cup: a falling ball clipping the inner 8 mm of the rim rattles in
-        maxFlight: 4,          // safety limit for a ball that never settles
+        maxFlight: 10,         // hidden safety limit; shots normally end as soon as they can't score
+        minScoringBounce: 1.45, // m/s up after a table bounce needed to rise back over a cup rim
         dt: 1 / 600
     };
 
@@ -59,7 +60,8 @@
             wallHits: 0,
             rolling: false,
             done: null,
-            rattleIn: !!opts.rattleIn,          // null | { result: 'score' | 'miss', cup, reason }
+            rattleIn: !!opts.rattleIn,
+            endEarly: opts.endEarly !== false,   // end the shot once it can no longer score          // null | { result: 'score' | 'miss', cup, reason }
             insideCup: -1
         };
     }
@@ -156,6 +158,8 @@
                 ball.bounces++;
                 events.push({ type: 'bounce', strength: impact });
                 if (v.y < 0.25) { v.y = 0; ball.rolling = true; }
+                // Too low to rise back over a rim: the shot is decided, go to the next ball.
+                if (ball.endEarly && v.y < T.minScoringBounce) return finish(ball, events, { result: 'miss', reason: missReason(ball) });
             }
         }
         if (ball.rolling) {
@@ -164,18 +168,19 @@
                 p.y = T.tableY + R;
                 const f = Math.max(0, 1 - 0.9 * dt);
                 v.x *= f; v.z *= f;
-                if (Math.hypot(v.x, v.z) < 0.05) return finish(ball, events, { result: 'miss', reason: 'Dead ball' });
+                if (Math.hypot(v.x, v.z) < 0.05) return finish(ball, events, { result: 'miss', reason: missReason(ball) });
             }
         }
 
         if (p.y < 0.05) return finish(ball, events, { result: 'miss', reason: missReason(ball) });
-        if (ball.t > T.maxFlight) return finish(ball, events, { result: 'miss', reason: "Time's up!" });
+        if (ball.t > T.maxFlight) return finish(ball, events, { result: 'miss', reason: missReason(ball) });
     }
 
     function missReason(ball) {
         if (ball.rimHits) return 'Rimmed out';
         if (ball.wallHits) return 'Off the cup';
         if (ball.p.z < -T.tableLen) return ball.bounces ? 'Bounced off the end' : 'Long';
+        if (ball.p.z < -T.tableLen + 0.1) return 'Long';   // came down behind the back cup
         if (Math.abs(ball.p.x) > T.tableHalfW) return 'Wide';
         return 'Short';
     }
