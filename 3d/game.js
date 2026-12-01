@@ -252,54 +252,53 @@ function audio() {
 }
 
 // ---------- Music (music.js: original loops, generated live) ----------
-let musicChoice = 'off', musicVolume = 0.5;
+// musicChoice is what's playing ('off' or a track id); lastTrack is what the icon turns back on.
+let musicChoice = 'off', lastTrack = 'house';
+const MUSIC_VOLUME = 0.5;
 try {
     musicChoice = localStorage.getItem('beerpong3d.music') || 'off';
-    const v = parseFloat(localStorage.getItem('beerpong3d.musicVol'));
-    if (v >= 0 && v <= 1) musicVolume = v;
+    lastTrack = localStorage.getItem('beerpong3d.musicTrack') || (musicChoice !== 'off' ? musicChoice : 'house');
 } catch (e) {}
 function setMusic(id) {
     musicChoice = id;
-    try { localStorage.setItem('beerpong3d.music', id); } catch (e) {}
+    if (id !== 'off') lastTrack = id;
+    try { localStorage.setItem('beerpong3d.music', id); localStorage.setItem('beerpong3d.musicTrack', lastTrack); } catch (e) {}
     audio();
     if (id === 'off') PongMusic.stop(); else PongMusic.play(id);
     renderMusicUi();
 }
 function renderMusicUi() {
-    const tr = PongMusic.tracks.find(t => t.id === musicChoice);
-    $('musicBtn').textContent = tr ? `Music: ${tr.name}` : 'Music: off';
-    $('musicBtn').setAttribute('aria-pressed', String(!!tr));
-    for (const b of document.querySelectorAll('#musicPanel [data-track]')) b.setAttribute('aria-checked', String(b.dataset.track === musicChoice));
+    const on = musicChoice !== 'off', btn = $('musicBtn');
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? 'Music on. Click to turn off.' : 'Music off. Click to turn on.');
+    $('music').classList.toggle('on', on);
+    for (const b of document.querySelectorAll('#trackList [data-track]')) b.setAttribute('aria-checked', String(b.dataset.track === musicChoice));
 }
 function buildMusicUi() {
-    const list = $('trackList');
-    for (const t of [{ id: 'off', name: 'Off' }, ...PongMusic.tracks]) {
+    const box = $('music'), list = $('trackList');
+    for (const t of PongMusic.tracks) {
         const b = document.createElement('button');
         b.type = 'button'; b.dataset.track = t.id; b.setAttribute('role', 'radio');
         b.textContent = t.name;
-        if (t.bpm) { const s = document.createElement('span'); s.textContent = `${t.bpm} bpm`; b.appendChild(s); }
-        b.onclick = () => setMusic(t.id);
+        b.onclick = () => { setMusic(t.id); b.blur(); };
         list.appendChild(b);
     }
-    const vol = $('musicVol');
-    vol.value = Math.round(musicVolume * 100);
-    PongMusic.setVolume(musicVolume);
-    vol.oninput = () => {
-        musicVolume = vol.value / 100;
-        PongMusic.setVolume(musicVolume);
-        try { localStorage.setItem('beerpong3d.musicVol', String(musicVolume)); } catch (e) {}
+    PongMusic.setVolume(MUSIC_VOLUME);
+    // Touch screens have no hover: after turning music on by touch, show the tracks until the next tap elsewhere.
+    let lastPointer = 'mouse';
+    $('musicBtn').addEventListener('pointerdown', e => { lastPointer = e.pointerType; });
+    $('musicBtn').onclick = e => {
+        setMusic(musicChoice === 'off' ? lastTrack : 'off');
+        box.classList.toggle('show', musicChoice !== 'off' && lastPointer === 'touch');
+        e.currentTarget.blur();
     };
-    const panel = $('musicPanel'), btn = $('musicBtn');
-    const open = on => { panel.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
-    btn.onclick = () => open(panel.hidden);
-    // A tap outside the open panel only closes it: it must not also start a throw.
+    // Taps on the music control never start a throw; a tap outside the open track list only closes it.
+    box.addEventListener('pointerdown', e => e.stopPropagation());
     document.addEventListener('pointerdown', e => {
-        if (panel.hidden || panel.contains(e.target) || e.target === btn) return;
-        open(false);
+        if (!box.classList.contains('show') || box.contains(e.target)) return;
+        box.classList.remove('show');
         e.stopPropagation(); e.preventDefault();
     }, true);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
-    for (const el of [btn, panel]) el.addEventListener('pointerdown', e => e.stopPropagation());
     renderMusicUi();
 }
 function tone(freq, dur, vol) {
